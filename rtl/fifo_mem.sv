@@ -14,4 +14,19 @@ module fifo_mem #(
     output logic [DATA_WIDTH-1:0] rd_data
 );
 
+    logic [DATA_WIDTH-1:0] mem [0:DEPTH-1];
+
+    always_ff @(posedge wr_clk) begin
+        if (wr_en) 
+            mem[wr_addr] <= wr_data;
+    end
+
+    always_ff @(posedge rd_clk) begin
+        if (rd_en)
+            rd_data <= mem[rd_addr];
+    end
+
+
+
+
 endmodule
