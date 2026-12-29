@@ -1,0 +1,41 @@
+# Vivado project and build products)
+/vivado/
+/build/
+.Xil/
+vivado_featurestore.json
+*.jou
+*.log
+*.str
+*.pb
+*.dcp
+*.bit
+*.ltx
+*.cache/
+*.runs/
+*.sim/
+*.gen/
+*.hw/
+*.ip_user_files/
+
+# XSim simulation and coverage output
+xsim.dir/
+xsim.covdb/
+xsim.ini
+xvlog.ini
+*.wdb
+*.vcd
+*.fst
+
+# Generated reports at the repo root. Keep selected reports in docs/ or reports/.
+/*.rpt
+
+# Local Python environment and caches
+.venv/
+__pycache__/
+*.pyc
+
+# Local editor and OS settings
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
