@@ -6,6 +6,7 @@ module async_fifo_tb;
     localparam int DEPTH = 8;
     localparam int AF_MARGIN = 2;
     localparam int AE_MARGIN = 2;
+    localparam int SEED = 12345;
 
     logic rst_n = 1;
 
@@ -23,19 +24,6 @@ module async_fifo_tb;
     logic empty;
     logic almost_empty;
     logic underflow;
-
-    //ref model
-    logic [DATA_WIDTH-1:0] ref_queue[$];
-    logic [DATA_WIDTH-1:0] expected_data;
-    int write_count = 0;
-    int read_count = 0;
-    int discard_count = 0;
-
-    logic wr_pending = 0;
-    logic rd_pending = 0;
-    logic [DATA_WIDTH-1:0] captured_wr_data;
-    event scoreboard_event;
-    logic check_read = 0;
 
     async_fifo #(
         .DATA_WIDTH(DATA_WIDTH),
@@ -64,146 +52,8 @@ module async_fifo_tb;
     always #5 wr_clk = ~wr_clk;
     always #7 rd_clk = ~rd_clk;
 
-    // Write monitor
-    always @(posedge wr_clk) begin
-        if (wr_en && !full && dut.wr_rst_n) begin
-            wr_pending = 1;
-            captured_wr_data = wr_data;
-            -> scoreboard_event;
-        end
-    end
-
-    //read monitor
-    always @(posedge rd_clk) begin
-        if (rd_en && !empty && dut.rd_rst_n) begin
-            rd_pending = 1;
-            -> scoreboard_event;
-        end
-    end
-
-    always @(scoreboard_event or negedge rst_n) begin
-        #0;
-        if (!rst_n) begin
-            discard_count += ref_queue.size();
-            ref_queue.delete();
-
-            wr_pending = 0;
-            rd_pending = 0;
-            check_read = 0;
-        end
-        else begin
-            if (rd_pending && ref_queue.size() == 0)
-                $fatal(1, "FAIL: Accepted read while model empty");
-
-            if (wr_pending && ref_queue.size() >= DEPTH)
-                $fatal(1, "FAIL: Accepted write while model full");
-
-            //rd
-            if (rd_pending) begin
-                expected_data = ref_queue.pop_front();
-                read_count++;
-                check_read = 1;
-            end
-
-            //wr
-            if (wr_pending) begin
-                ref_queue.push_back(captured_wr_data);
-                write_count++;
-            end
-            wr_pending = 0;
-            rd_pending = 0;
-        end
-    end
-
-    //rd check
-    always @(negedge rd_clk) begin
-        if (rst_n && dut.rd_rst_n) begin
-            if (check_read) begin
-                assert (rd_valid)
-                    else $fatal(1, "FAIL: Missing rd_valid");
-
-                assert (rd_data == expected_data)
-                    else $fatal(1, "FAIL: Expected %h, received %h", expected_data, rd_data);
-                check_read = 0;
-            end
-            else begin
-                assert (!rd_valid)
-                    else $fatal(1, "FAIL: Unexpected rd_valid");
-            end
-        end
-    end
-
-    task automatic reset_fifo();
-        wr_en = 0;
-        rd_en = 0;
-        wr_data = '0;
-
-        #2;
-        rst_n = 0;
-        #20;
-
-        if (full !== 0 || empty !== 1 ||
-            almost_full !== 0 || almost_empty !== 1 ||
-            overflow !== 0 || underflow !== 0 ||
-            rd_valid !== 0)
-            $fatal(1, "FAIL: Reset flags");
-
-        rst_n = 1;
-
-        repeat (4) @(negedge rd_clk);
-
-        $display("PASS: Reset");
-    endtask
-
-    task automatic write_fifo(
-        input logic [DATA_WIDTH-1:0] data
-    );
-        @(negedge wr_clk);
-
-        if (full !== 0)
-            $fatal(1, "FAIL: Unexpected full");
-
-        wr_en = 1;
-        wr_data = data;
-
-        @(negedge wr_clk);
-        wr_en = 0;
-
-        if (overflow !== 0)
-            $fatal(1, "FAIL: Unexpected overflow");
-    endtask
-
-    task automatic read_check(
-        input logic [DATA_WIDTH-1:0] expected
-    );
-        @(negedge rd_clk);
-
-        if (empty !== 0)
-            $fatal(1, "FAIL: Unexpected empty");
-
-        rd_en = 1;
-
-        @(negedge rd_clk);
-        rd_en = 0;
-
-        if (rd_valid !== 1)
-            $fatal(1, "FAIL: Missing rd_valid");
-
-        if (rd_data !== expected)
-            $fatal(1, "FAIL: Expected %h, received %h",
-                   expected, rd_data);
-
-        if (underflow !== 0)
-            $fatal(1, "FAIL: Unexpected underflow");
-    endtask
-
-    task automatic settle();
-        fork
-            repeat (4) @(negedge wr_clk);
-            repeat (4) @(negedge rd_clk);
-        join
-    endtask
-
+    `include "fifo_scoreboard.svh"
+    `include "fifo_tasks.svh"
     `include "fifo_assertions.svh"
 
     initial begin
@@ -352,10 +202,37 @@ module async_fifo_tb;
 
         read_check(8'h55);
 
+        settle();
+
+        continuous_write(DEPTH);
+        settle();
+
+        assert (full)
+            else $fatal(1, "FAIL: Continuous fill");
+
+        continuous_read(DEPTH);
+        settle();
+
+        assert (empty)
+            else $fatal(1, "FAIL: Continuous drain");
+
+        $display("PASS: Continuous transactions");
+
         if (empty !== 1)
             $fatal(1, "FAIL: Stale data after reset");
 
         $display("PASS: Reset during operation");
+
+        $display("Starting randomized test: SEED = %0d", SEED);
+
+        fork
+            random_write(400, 70, SEED);
+            random_read(400, 60, SEED + 1);
+        join
+
+        drain_fifo();
+
+        $display("PASS: Randomized transactions");
 
         $display("ALL DIRECTED FIFO TESTS PASSED");
 
