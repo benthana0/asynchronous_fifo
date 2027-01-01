@@ -52,6 +52,7 @@ module async_fifo_tb;
     always #5 wr_clk = ~wr_clk;
     always #7 rd_clk = ~rd_clk;
 
+    `include "fifo_coverage.svh"
     `include "fifo_scoreboard.svh"
     `include "fifo_tasks.svh"
     `include "fifo_assertions.svh"
@@ -202,6 +203,11 @@ module async_fifo_tb;
 
         read_check(8'h55);
 
+        if (empty !== 1)
+            $fatal(1, "FAIL: Stale data after reset");
+
+        $display("PASS: Reset during operation");
+
         settle();
 
         continuous_write(DEPTH);
@@ -218,10 +224,7 @@ module async_fifo_tb;
 
         $display("PASS: Continuous transactions");
 
-        if (empty !== 1)
-            $fatal(1, "FAIL: Stale data after reset");
-
-        $display("PASS: Reset during operation");
+        $display("ALL DIRECTED FIFO TESTS PASSED");
 
         $display("Starting randomized test: SEED = %0d", SEED);
 
@@ -233,8 +236,6 @@ module async_fifo_tb;
         drain_fifo();
 
         $display("PASS: Randomized transactions");
-
-        $display("ALL DIRECTED FIFO TESTS PASSED");
 
         @(posedge rd_clk);
         $display("--------------------------------");
@@ -252,6 +253,8 @@ module async_fifo_tb;
             else $fatal(1, "FAIL: Transaction count mismatch");
 
         $display("ALL SCOREBOARD CHECKS PASSED");
+
+        print_coverage();
 
         $finish;
     end

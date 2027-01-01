@@ -31,6 +31,9 @@ end
 always @(scoreboard_event or negedge rst_n) begin
     #0;
     if (!rst_n) begin
+        if (ref_queue.size() > 0)
+            reset_occupied_hits++;
+
         discard_count += ref_queue.size();
         ref_queue.delete();
 
@@ -38,7 +41,10 @@ always @(scoreboard_event or negedge rst_n) begin
         rd_pending = 0;
         check_read = 0;
     end
+
     else begin
+        if (wr_pending && rd_pending)
+            simultaneous_hits++;
         if (rd_pending && ref_queue.size() == 0)
             $fatal(1, "FAIL: Accepted read while model empty");
 
