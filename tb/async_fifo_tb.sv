@@ -3,10 +3,14 @@
 module async_fifo_tb;
 
     localparam int DATA_WIDTH = 8;
-    localparam int DEPTH = 8;
-    localparam int AF_MARGIN = 2;
-    localparam int AE_MARGIN = 2;
-    localparam int SEED = 12345;
+    localparam int DEPTH = 1024;
+    localparam int AF_MARGIN = 8;
+    localparam int AE_MARGIN = 8;
+    localparam int SEED = 98765;
+
+    localparam real WR_PERIOD = 10.0;
+    localparam real RD_PERIOD = 14.0;
+    localparam real RD_PHASE = 0.0;
 
     logic rst_n = 1;
 
@@ -49,8 +53,12 @@ module async_fifo_tb;
         .underflow(underflow)
     );
 
-    always #5 wr_clk = ~wr_clk;
-    always #7 rd_clk = ~rd_clk;
+    always #(WR_PERIOD / 2.0) wr_clk = ~wr_clk;
+
+    initial begin
+        #(RD_PHASE);
+        forever #(RD_PERIOD / 2.0) rd_clk = ~rd_clk;
+    end
 
     `include "fifo_coverage.svh"
     `include "fifo_scoreboard.svh"
@@ -229,8 +237,8 @@ module async_fifo_tb;
         $display("Starting randomized test: SEED = %0d", SEED);
 
         fork
-            random_write(400, 70, SEED);
-            random_read(400, 60, SEED + 1);
+            random_write(51200, 70, SEED);
+            random_read(51200, 60, SEED + 1);
         join
 
         drain_fifo();
@@ -261,7 +269,7 @@ module async_fifo_tb;
 
     //timeout
     initial begin
-        #20000;
+        #2000000;
         $fatal(1, "FAIL: Simulation timeout");
     end
 
